@@ -48,7 +48,10 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 
   const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
+    let msg =
+      res.status === 404 && path.startsWith('/api/')
+        ? 'Backend API not reachable (404). Start the server with "npm start" (not static-only hosting).'
+        : `Request failed (${res.status})`;
     try {
       const data = await res.json();
       if (data?.error) msg = data.error;
