@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Plus,
@@ -43,6 +43,8 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
   const [form, setForm] = useState<Partial<Customer>>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [visibleCount, setVisibleCount] = useState(40);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -55,6 +57,27 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
         c.gstin.toLowerCase().includes(q)
     );
   }, [customers, search]);
+
+  useEffect(() => {
+    setVisibleCount(40);
+  }, [search]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= filtered.length || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => Math.min(filtered.length, c + 40));
+        }
+      },
+      { rootMargin: '250px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visibleCount, filtered.length]);
+
+  const visibleCustomers = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
 
   const openNew = () => {
     setForm(EMPTY_FORM);
@@ -123,16 +146,16 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
 
       <div className="space-y-2.5">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="anim-pop rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
             No matching customers found.
           </div>
         ) : (
-          filtered.map((c) => (
+          visibleCustomers.map((c) => (
             <button
               key={c.id}
               type="button"
               onClick={() => setDetailCustomer(c)}
-              className="w-full rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs active:bg-slate-50"
+              className="btn-press list-card-opt w-full rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs active:bg-slate-50"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -160,6 +183,11 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
               </div>
             </button>
           ))
+        )}
+        {visibleCount < filtered.length && (
+          <div ref={sentinelRef} className="py-3 text-center text-xs text-slate-400">
+            Loading more customers...
+          </div>
         )}
       </div>
 

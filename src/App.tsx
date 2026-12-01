@@ -28,7 +28,9 @@ import type {
 import { api, getAuthToken, setAuthToken } from './services/api';
 import { getSyncQueue, idbGet, idbSet } from './utils/offlineDb';
 import { shareInvoicePdfOnWhatsApp, triggerBlobDownload } from './utils/shareUtils';
+import { useKeyboardOpen } from './utils/uiHooks';
 import { AuthScreen } from './components/AuthScreen';
+import { ActionBusyBanner, DashboardSkeleton } from './components/Skeletons';
 import { HomeDashboard } from './components/HomeDashboard';
 import { InvoicesPage } from './components/InvoicesPage';
 import { CustomersPage } from './components/CustomersPage';
@@ -67,11 +69,19 @@ export function App() {
   const [paymentModalInvoice, setPaymentModalInvoice] = useState<Invoice | null>(null);
   const [savedDraftPrompt, setSavedDraftPrompt] = useState<InvoiceDraftState | null>(null);
   const [toast, setToast] = useState<{ title: string; body?: string } | null>(null);
+  const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [installEvent, setInstallEvent] = useState<BeforeInstallPromptEvent | null>(null);
+  const keyboardOpen = useKeyboardOpen();
 
   const showToast = useCallback((title: string, body?: string) => {
     setToast({ title, body });
   }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const loadBootstrap = useCallback(async () => {
     if (!getAuthToken()) {
@@ -148,6 +158,7 @@ export function App() {
     window.history.pushState({ tab: nextTab, more: nextMore }, '');
     setTab(nextTab);
     setMoreSubPage(nextMore);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
   useEffect(() => {
@@ -230,6 +241,8 @@ export function App() {
       const q = await getSyncQueue();
       setPendingSyncCount(q.length);
       showToast('Saved offline', 'Will sync automatically when internet returns.');
+    } else {
+      showToast('Invoice saved successfully', `#${res.invoice.invoice_number}`);
     }
     return res.invoice;
   };
@@ -251,7 +264,7 @@ export function App() {
   ) => {
     const updated = await api.addPayment(invoiceId, pay);
     setInvoices((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
-    showToast('Payment recorded', `Status: ${updated.payment_status}`);
+    showToast('Payment recorded successfully', `Status: ${updated.payment_status}`);
   };
 
   const handleDeletePayment = async (paymentId: string) => {
@@ -260,47 +273,62 @@ export function App() {
   };
 
   const handleDownloadWord = async (inv: Invoice) => {
-    if (!businessProfile || !activeTemplate) return;
-    const { generateInvoiceDocx, getInvoiceDocxFilename } = await import('./utils/docxEngine');
-    const blob = await generateInvoiceDocx(
-      activeTemplate.docx_base64,
-      inv,
-      businessProfile,
-      activeTemplate.config
-    );
-    const filename = getInvoiceDocxFilename(inv.invoice_number);
-    triggerBlobDownload(blob, filename);
-    showToast('Word Invoice Downloaded', filename);
+    if (!businessProfile || !activeTemplate || busyMessage) return;
+    setBusyMessage('Preparing your Word invoice...');
+    try {
+      const { generateInvoiceDocx, getInvoiceDocxFilename } = await import('./utils/docxEngine');
+      const blob = await generateInvoiceDocx(
+        activeTemplate.docx_base64,
+        inv,
+        businessProfile,
+        activeTemplate.config
+      );
+      const filename = getInvoiceDocxFilename(inv.invoice_number);
+      triggerBlobDownload(blob, filename);
+      showToast('Word Invoice Downloaded', filename);
+    } finally {
+      setBusyMessage(null);
+    }
   };
 
   const handleDownloadPdf = async (inv: Invoice) => {
-    if (!businessProfile || !activeTemplate) return;
-    const { generateInvoicePdfBlob, getInvoicePdfFilename } = await import('./utils/pdfGenerator');
-    const blob = generateInvoicePdfBlob(inv, businessProfile, activeTemplate.config);
-    const filename = getInvoicePdfFilename(inv.invoice_number);
-    triggerBlobDownload(blob, filename);
-    showToast('PDF Downloaded', filename);
+    if (!businessProfile || !activeTemplate || busyMessage) return;
+    setBusyMessage('Preparing your invoice PDF...');
+    try {
+      const { generateInvoicePdfBlob, getInvoicePdfFilename } = await import('./utils/pdfGenerator');
+      const blob = generateInvoicePdfBlob(inv, businessProfile, activeTemplate.config);
+      const filename = getInvoicePdfFilename(inv.invoice_number);
+      triggerBlobDownload(blob, filename);
+      showToast('PDF Downloaded', filename);
+    } finally {
+      setBusyMessage(null);
+    }
   };
 
   const handleShareWhatsApp = async (inv: Invoice) => {
-    if (!businessProfile || !activeTemplate) return;
-    const { generateInvoicePdfBlob, getInvoicePdfFilename } = await import('./utils/pdfGenerator');
-    const pdfBlob = generateInvoicePdfBlob(inv, businessProfile, activeTemplate.config);
-    const filename = getInvoicePdfFilename(inv.invoice_number);
-    const result = await shareInvoicePdfOnWhatsApp({
-      pdfBlob,
-      filename,
-      customerMobile: inv.customer_mobile,
-      invoiceNumber: inv.invoice_number,
-      businessName: businessProfile.business_name,
-    });
-    if (result.mode === 'fallback_download_and_whatsapp') {
-      showToast(
-        'PDF Downloaded & WhatsApp Opened',
-        `Attach "${result.filename}" from your Downloads folder inside the WhatsApp chat.`
-      );
-    } else if (result.mode === 'native_file_share') {
-      showToast('Share Sheet Opened', `Select WhatsApp to send ${result.filename}`);
+    if (!businessProfile || !activeTemplate || busyMessage) return;
+    setBusyMessage('Preparing PDF for sharing...');
+    try {
+      const { generateInvoicePdfBlob, getInvoicePdfFilename } = await import('./utils/pdfGenerator');
+      const pdfBlob = generateInvoicePdfBlob(inv, businessProfile, activeTemplate.config);
+      const filename = getInvoicePdfFilename(inv.invoice_number);
+      const result = await shareInvoicePdfOnWhatsApp({
+        pdfBlob,
+        filename,
+        customerMobile: inv.customer_mobile,
+        invoiceNumber: inv.invoice_number,
+        businessName: businessProfile.business_name,
+      });
+      if (result.mode === 'fallback_download_and_whatsapp') {
+        showToast(
+          'PDF Downloaded & WhatsApp Opened',
+          `Attach "${result.filename}" from your Downloads folder inside the WhatsApp chat.`
+        );
+      } else if (result.mode === 'native_file_share') {
+        showToast('Share Sheet Opened', `Select WhatsApp to send ${result.filename}`);
+      }
+    } finally {
+      setBusyMessage(null);
     }
   };
 
@@ -393,17 +421,7 @@ export function App() {
             </button>
           </div>
         ) : (
-          <div className="animate-pulse space-y-4">
-            <div className="h-12 w-2/3 rounded-2xl bg-slate-200" />
-            <div className="h-14 w-full rounded-2xl bg-sky-100" />
-            <div className="grid grid-cols-2 gap-3">
-              <div className="h-24 rounded-2xl bg-slate-100" />
-              <div className="h-24 rounded-2xl bg-slate-100" />
-              <div className="h-24 rounded-2xl bg-slate-100" />
-              <div className="h-24 rounded-2xl bg-slate-100" />
-            </div>
-            <div className="h-32 rounded-2xl bg-slate-100" />
-          </div>
+          <DashboardSkeleton />
         )}
       </div>
     );
@@ -461,7 +479,7 @@ export function App() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-3 safe-top">
+      <main className="mx-auto w-full min-w-0 max-w-2xl flex-1 px-4 pt-3 safe-top">
         {/* Offline / Cache / Install Banners */}
         {(!isOnline || fromCache) && (
           <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
@@ -526,7 +544,10 @@ export function App() {
           </div>
         )}
 
-        <div className={hideBottomNav ? '' : 'pb-24'}>
+        <div
+          key={`${tab}-${moreSubPage}`}
+          className={`anim-page ${hideBottomNav ? '' : 'pb-nav-safe'}`}
+        >
           {tab === 'home' && (
             <HomeDashboard
               businessProfile={businessProfile}
@@ -734,7 +755,7 @@ export function App() {
       </main>
 
       {/* Fixed Mobile Bottom Navigation Bar */}
-      {!hideBottomNav && (
+      {!hideBottomNav && !keyboardOpen && (
         <nav
           aria-label="Mobile Navigation"
           className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-xs safe-bottom md:hidden"
@@ -755,7 +776,7 @@ export function App() {
                     key={item.id}
                     type="button"
                     onClick={() => startNewInvoice()}
-                    className="flex flex-col items-center justify-center pb-0.5"
+                    className="btn-press flex flex-col items-center justify-center pb-0.5"
                   >
                     <div className="-mt-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-600 text-white shadow-md active:bg-sky-700">
                       <Icon className="h-6 w-6 stroke-[2.5]" />
@@ -774,11 +795,11 @@ export function App() {
                     if (item.id === 'invoices') setInvoiceFilter('All');
                     navigateTo(item.id as AppTab, 'menu');
                   }}
-                  className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl py-1 ${
+                  className={`btn-press flex min-h-[48px] flex-col items-center justify-center rounded-xl py-1 ${
                     active ? 'text-sky-600' : 'text-slate-500'
                   }`}
                 >
-                  <Icon className={`h-5 w-5 ${active ? 'stroke-[2.25]' : ''}`} />
+                  <Icon className={`h-5 w-5 transition-transform ${active ? 'scale-105 stroke-[2.25]' : ''}`} />
                   <span className="mt-0.5 text-[11px] font-medium">{item.label}</span>
                 </button>
               );
@@ -787,9 +808,15 @@ export function App() {
         </nav>
       )}
 
+      <ActionBusyBanner message={busyMessage} />
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-lg safe-top">
+        <div
+          role="status"
+          aria-live="polite"
+          className="anim-toast fixed top-4 right-4 left-4 z-50 mx-auto max-w-md rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-lg safe-top"
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-sm font-semibold">{toast.title}</p>

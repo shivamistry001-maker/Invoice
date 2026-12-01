@@ -11,6 +11,7 @@ import {
 import type { BusinessProfile, Invoice, TemplateConfig, WordTemplate } from '../types';
 import { applyTemplateConfigToDocx, inspectDocxTemplate } from '../utils/docxEngine';
 import { triggerBlobDownload } from '../utils/shareUtils';
+import { useKeyboardOpen } from '../utils/uiHooks';
 import { InvoicePaperPreview } from './InvoicePaperPreview';
 
 interface WordTemplateEditorProps {
@@ -41,6 +42,7 @@ export const WordTemplateEditor: React.FC<WordTemplateEditorProps> = ({
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const keyboardOpen = useKeyboardOpen();
 
   const previewSample: Invoice = useMemo(
     () =>
@@ -195,7 +197,7 @@ export const WordTemplateEditor: React.FC<WordTemplateEditorProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-24">
+    <div className="pb-sticky-safe space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <button
@@ -511,17 +513,19 @@ export const WordTemplateEditor: React.FC<WordTemplateEditorProps> = ({
       )}
 
       {/* Sticky Save Template Bar */}
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white px-4 py-3 shadow-lg safe-bottom md:left-60">
+      {!keyboardOpen && (
+      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-xs safe-bottom md:left-60">
         <button
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 font-semibold text-white active:bg-sky-700 disabled:opacity-60"
+          className="btn-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 font-semibold text-white active:bg-sky-700 disabled:opacity-60"
         >
           <Save className="h-4 w-4" />
           <span>{saving ? 'Saving DOCX Template...' : 'Save Word Template'}</span>
         </button>
       </div>
+      )}
     </div>
   );
 };

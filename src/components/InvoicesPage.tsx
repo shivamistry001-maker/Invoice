@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
   Eye,
@@ -71,6 +71,8 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>(initialFilter);
   const [previewInvoice, setPreviewInvoice] = useState<Invoice | null>(null);
   const [moreActionsInvoice, setMoreActionsInvoice] = useState<Invoice | null>(null);
+  const [visibleCount, setVisibleCount] = useState(30);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const [payAmount, setPayAmount] = useState('');
   const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
@@ -91,6 +93,30 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
       );
     });
   }, [invoices, search, statusFilter]);
+
+  useEffect(() => {
+    setVisibleCount(30);
+  }, [search, statusFilter]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= filtered.length || typeof IntersectionObserver === 'undefined') return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((c) => Math.min(filtered.length, c + 30));
+        }
+      },
+      { rootMargin: '250px 0px' }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [visibleCount, filtered.length]);
+
+  const visibleInvoices = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount]
+  );
 
   const openPaymentSheet = (inv: Invoice) => {
     setPayAmount(String(inv.outstanding_amount || inv.total_amount || ''));
@@ -176,14 +202,14 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
       {/* Invoice Cards (No wide tables) */}
       <div className="space-y-2.5">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="anim-pop rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
             No invoices match your filter.
           </div>
         ) : (
-          filtered.map((inv) => (
+          visibleInvoices.map((inv) => (
             <div
               key={inv.id}
-              className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+              className="list-card-opt rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
             >
               <div className="flex items-start justify-between gap-2">
                 <button
@@ -236,7 +262,7 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
                     type="button"
                     onClick={() => onShareWhatsApp(inv)}
                     aria-label="Share on WhatsApp"
-                    className="flex h-11 items-center gap-1 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 active:bg-emerald-100"
+                    className="btn-press flex h-11 items-center gap-1 rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-700 active:bg-emerald-100"
                   >
                     <Share2 className="h-4 w-4" />
                     <span>WhatsApp</span>
@@ -245,6 +271,11 @@ export const InvoicesPage: React.FC<InvoicesPageProps> = ({
               </div>
             </div>
           ))
+        )}
+        {visibleCount < filtered.length && (
+          <div ref={sentinelRef} className="py-3 text-center text-xs text-slate-400">
+            Loading more invoices...
+          </div>
         )}
       </div>
 

@@ -121,14 +121,14 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
 
       <div className="space-y-2.5">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
+          <div className="anim-pop rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
             No products found.
           </div>
         ) : (
           filtered.map((p) => (
             <div
               key={p.id}
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+              className="list-card-opt rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">

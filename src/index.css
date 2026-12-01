@@ -7,18 +7,34 @@
     --sab: env(safe-area-inset-bottom, 0px);
     --sal: env(safe-area-inset-left, 0px);
     --sar: env(safe-area-inset-right, 0px);
+    --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+    --dur-fast: 150ms;
+    --dur-std: 220ms;
+    --dur-page: 280ms;
   }
 
-  html,
-  body {
+  html {
     margin: 0;
     padding: 0;
     background-color: #ffffff;
     color: #0f172a;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    overflow-x: hidden;
+    /* clip prevents horizontal overflow without breaking position: sticky or native touch scroll */
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background-color: #ffffff;
+    color: #0f172a;
+    overflow-x: clip;
     -webkit-tap-highlight-color: rgba(2, 132, 199, 0.12);
-    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
   }
 
   input,
@@ -44,8 +60,31 @@
   padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
 }
 
+.pb-nav-safe {
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+
+.pb-sticky-safe {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.pb-wizard-safe {
+  padding-bottom: calc(144px + env(safe-area-inset-bottom, 0px));
+}
+
 .touch-target {
   min-height: 46px;
+}
+
+.scroll-touch {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+/* Native browser rendering optimization for long card lists */
+.list-card-opt {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 108px;
 }
 
 /* Hide scrollbars cleanly in horizontal chip bars */
@@ -55,4 +94,201 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* ---------- Consistent GPU-Friendly Animation System ---------- */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slideNext {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slidePrev {
+  from {
+    opacity: 0;
+    transform: translate3d(-18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sheetIn {
+  from {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sheetOut {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 0.4;
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes popSoft {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.anim-page {
+  animation: pageEnter var(--dur-page) var(--ease-fluid) both;
+}
+
+.anim-step-next {
+  animation: slideNext var(--dur-std) var(--ease-fluid) both;
+}
+
+.anim-step-prev {
+  animation: slidePrev var(--dur-std) var(--ease-fluid) both;
+}
+
+.anim-card-in {
+  animation: fadeSlideUp var(--dur-std) var(--ease-fluid) both;
+}
+
+.anim-pop {
+  animation: popSoft var(--dur-fast) var(--ease-fluid) both;
+}
+
+.anim-toast {
+  animation: toastIn var(--dur-std) var(--ease-fluid) both;
+}
+
+.anim-sheet-in {
+  animation: sheetIn var(--dur-std) var(--ease-fluid) both;
+}
+
+.anim-sheet-out {
+  animation: sheetOut 180ms var(--ease-fluid) both;
+}
+
+.anim-backdrop-in {
+  animation: backdropIn 200ms ease-out both;
+}
+
+.anim-backdrop-out {
+  animation: backdropOut 180ms ease-in both;
+}
+
+/* Tactile mobile press feedback */
+.btn-press {
+  transition: transform var(--dur-fast) var(--ease-fluid),
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+  touch-action: manipulation;
+}
+
+.btn-press:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Item removal transition */
+.item-removing {
+  opacity: 0;
+  transform: translate3d(16px, 0, 0) scale(0.97);
+  transition: opacity 160ms var(--ease-fluid), transform 160ms var(--ease-fluid);
+  pointer-events: none;
+}
+
+/* Reduced motion accessibility */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .anim-page,
+  .anim-step-next,
+  .anim-step-prev,
+  .anim-card-in,
+  .anim-pop,
+  .anim-toast,
+  .anim-sheet-in,
+  .anim-sheet-out,
+  .anim-backdrop-in,
+  .anim-backdrop-out {
+    animation: none !important;
+  }
+
+  .btn-press,
+  .item-removing {
+    transition: none !important;
+  }
+
+  .btn-press:active:not(:disabled) {
+    transform: none !important;
+  }
 }

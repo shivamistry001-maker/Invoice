@@ -30,6 +30,7 @@ import type {
 } from '../types';
 import { calculateInvoiceTotals, formatINR } from '../utils/calculations';
 import { idbSet } from '../utils/offlineDb';
+import { useKeyboardOpen, usePrefersReducedMotion } from '../utils/uiHooks';
 import { BottomSheet } from './BottomSheet';
 import { InvoicePaperPreview } from './InvoicePaperPreview';
 
@@ -113,11 +114,24 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
   onShareWhatsApp,
 }) => {
   const [step, setStep] = useState<number>(initialDraft?.customer_company_name ? 2 : 1);
+  const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [showOptionalDetails, setShowOptionalDetails] = useState(false);
   const [custSearch, setCustSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
+  const [removingItemIds, setRemovingItemIds] = useState<Record<string, boolean>>({});
+  const [lastAddedItemId, setLastAddedItemId] = useState<string | null>(null);
+  const keyboardOpen = useKeyboardOpen();
+  const reducedMotion = usePrefersReducedMotion();
+
+  const goToStep = (target: number) => {
+    const clamped = Math.max(1, Math.min(5, target));
+    if (clamped === step) return;
+    setStepDir(clamped > step ? 'next' : 'prev');
+    setStep(clamped);
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+  };
 
   const [draft, setDraft] = useState<InvoiceDraftState>(() => ({
     id: initialDraft?.id,
@@ -294,7 +308,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
       customer_gstin: c.gstin || '',
       customer_state: c.state || 'Gujarat',
     }));
-    setStep(2);
+    goToStep(2);
   };
 
   const handleSaveNewCustomer = async (e: React.FormEvent) => {
@@ -341,13 +355,15 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
   };
 
   const duplicateItem = (it: InvoiceItem) => {
+    const newId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setLastAddedItemId(newId);
     setDraft((d) => ({
       ...d,
       items: [
         ...d.items,
         {
           ...it,
-          id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          id: newId,
           sort_order: d.items.length + 1,
         },
       ],
@@ -355,10 +371,25 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
   };
 
   const removeItem = (id: string) => {
-    setDraft((d) => ({
-      ...d,
-      items: d.items.filter((it) => it.id !== id),
-    }));
+    if (reducedMotion) {
+      setDraft((d) => ({
+        ...d,
+        items: d.items.filter((it) => it.id !== id),
+      }));
+      return;
+    }
+    setRemovingItemIds((prev) => ({ ...prev, [id]: true }));
+    setTimeout(() => {
+      setDraft((d) => ({
+        ...d,
+        items: d.items.filter((it) => it.id !== id),
+      }));
+      setRemovingItemIds((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }, 165);
   };
 
   const pickProductIntoItemForm = (p: Product) => {
@@ -399,12 +430,14 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
         ),
       }));
     } else {
+      const newId = `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setLastAddedItemId(newId);
       setDraft((d) => ({
         ...d,
         items: [
           ...d.items,
           {
-            id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            id: newId,
             sort_order: d.items.length + 1,
             product_id: itemForm.product_id,
             description: itemForm.description.trim(),
@@ -424,17 +457,17 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
     setError('');
     if (!draft.customer_company_name.trim()) {
       setError('Please enter a customer/company name.');
-      setStep(2);
+      goToStep(2);
       return null;
     }
     if (!draft.invoice_number.trim()) {
       setError('Invoice number is required.');
-      setStep(2);
+      goToStep(2);
       return null;
     }
     if (draft.items.length === 0) {
       setError('Please add at least one item.');
-      setStep(3);
+      goToStep(3);
       return null;
     }
     setSaving(true);
@@ -442,7 +475,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
       const saved = await onSaveInvoice(previewInvoice);
       setDraft((d) => ({ ...d, id: saved.id }));
       await idbSet('active_invoice_draft', null);
-      setSavedNotice('Invoice saved!');
+      setSavedNotice('Invoice saved successfully');
       setTimeout(() => setSavedNotice(''), 2500);
       return saved;
     } catch (err) {
@@ -474,21 +507,21 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
       setError('Add at least one item before continuing.');
       return;
     }
-    setStep((s) => Math.min(5, s + 1));
+    goToStep(step + 1);
   };
 
   const itemPreviewAmount =
     Math.max(0, Number(itemForm.quantity || 0)) * Math.max(0, Number(itemForm.rate || 0));
 
   return (
-    <div className="flex min-h-[calc(100dvh-5rem)] flex-col pb-28">
+    <div className="pb-wizard-safe flex min-h-[calc(100dvh-5rem)] flex-col">
       {/* Top Wizard Header + Progress */}
-      <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white px-4 pt-2 pb-3">
+      <div className="sticky top-0 z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 pt-2 pb-3 backdrop-blur-xs">
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => (step > 1 ? setStep(step - 1) : onCancel())}
-            className="flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-slate-700 active:bg-slate-100"
+            onClick={() => (step > 1 ? goToStep(step - 1) : onCancel())}
+            className="btn-press flex h-11 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-slate-700 active:bg-slate-100"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>{step > 1 ? 'Back' : 'Cancel'}</span>
@@ -501,7 +534,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
               {draft.id ? `Edit #${draft.invoice_number}` : 'New Invoice'}
             </p>
           </div>
-          <div className="w-16 text-right text-xs font-bold text-sky-700">
+          <div className="w-16 text-right text-xs font-bold tabular-nums text-sky-700">
             {formatINR(computed.totalAmount)}
           </div>
         </div>
@@ -515,16 +548,16 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
               <button
                 key={s.id}
                 type="button"
-                onClick={() => setStep(s.id)}
+                onClick={() => goToStep(s.id)}
                 className="flex flex-col items-center gap-1"
               >
                 <div
-                  className={`h-1.5 w-full rounded-full transition ${
+                  className={`h-1.5 w-full rounded-full transition-colors duration-200 ${
                     active ? 'bg-sky-600' : done ? 'bg-sky-300' : 'bg-slate-200'
                   }`}
                 />
                 <span
-                  className={`truncate text-[10px] font-medium ${
+                  className={`truncate text-[10px] font-medium transition-colors ${
                     active ? 'text-sky-700' : done ? 'text-slate-700' : 'text-slate-400'
                   }`}
                 >
@@ -537,19 +570,24 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
       </div>
 
       {error && (
-        <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+        <div className="anim-pop mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
           {error}
         </div>
       )}
       {savedNotice && (
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
+        <div className="anim-pop mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
           <Check className="h-4 w-4" />
           <span>{savedNotice}</span>
         </div>
       )}
 
-      {/* Step Content */}
-      <div className="mt-4 flex-1 space-y-4">
+      {/* Step Content with directional slide transition */}
+      <div
+        key={step}
+        className={`mt-4 flex-1 space-y-4 ${
+          stepDir === 'next' ? 'anim-step-next' : 'anim-step-prev'
+        }`}
+      >
         {/* STEP 1: CUSTOMER SELECTION */}
         {step === 1 && (
           <div className="space-y-3.5">
@@ -797,11 +835,16 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
                 No items added yet. Tap "+ Add Item" to pick a product or enter a custom item.
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {computed.items.map((it, idx) => (
+            <div className="space-y-2.5">
+                {computed.items.map((it, idx) => {
+                  const isRemoving = Boolean(removingItemIds[it.id]);
+                  const isJustAdded = lastAddedItemId === it.id;
+                  return (
                   <div
                     key={it.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs"
+                    className={`rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs ${
+                      isRemoving ? 'item-removing' : isJustAdded ? 'anim-card-in' : ''
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -838,27 +881,28 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditItem(it)}
-                        className="flex h-10 items-center justify-center gap-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700 active:bg-slate-200"
+                        className="btn-press flex h-10 items-center justify-center gap-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700 active:bg-slate-200"
                       >
                         <Pencil className="h-3.5 w-3.5" /> Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => duplicateItem(it)}
-                        className="flex h-10 items-center justify-center gap-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700 active:bg-slate-200"
+                        className="btn-press flex h-10 items-center justify-center gap-1 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700 active:bg-slate-200"
                       >
                         <Copy className="h-3.5 w-3.5" /> Duplicate
                       </button>
                       <button
                         type="button"
                         onClick={() => removeItem(it.id)}
-                        className="flex h-10 items-center justify-center gap-1 rounded-xl bg-rose-50 text-xs font-semibold text-rose-700 active:bg-rose-100"
+                        className="btn-press flex h-10 items-center justify-center gap-1 rounded-xl bg-rose-50 text-xs font-semibold text-rose-700 active:bg-rose-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" /> Delete
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1137,8 +1181,8 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setStep(3)}
-                className="flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 active:bg-slate-200"
+                onClick={() => goToStep(3)}
+                className="btn-press flex min-h-[42px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 active:bg-slate-200"
               >
                 <ArrowLeft className="h-3.5 w-3.5" /> Back to Edit
               </button>
@@ -1146,7 +1190,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
                 type="button"
                 onClick={persistInvoice}
                 disabled={saving}
-                className="flex min-h-[42px] items-center gap-1.5 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white active:bg-sky-700 disabled:opacity-60"
+                className="btn-press flex min-h-[42px] items-center gap-1.5 rounded-xl bg-sky-600 px-4 text-xs font-semibold text-white active:bg-sky-700 disabled:opacity-60"
               >
                 <Check className="h-4 w-4" /> {saving ? 'Saving...' : 'Save Invoice'}
               </button>
@@ -1184,8 +1228,9 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
         )}
       </div>
 
-      {/* Sticky Bottom Summary + Action Bar */}
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white px-4 pt-2.5 pb-3 shadow-lg safe-bottom md:left-60">
+      {/* Sticky Bottom Summary + Action Bar (hides cleanly when mobile keyboard is open so inputs stay unobstructed) */}
+      {!keyboardOpen && (
+      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 px-4 pt-2.5 pb-3 shadow-lg backdrop-blur-xs safe-bottom md:left-60">
         {step === 3 && (
           <div className="mb-2 flex items-center justify-between rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white">
             <span>Subtotal {formatINR(computed.subtotal)}</span>
@@ -1198,7 +1243,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
           <button
             type="button"
             onClick={handleContinue}
-            className="flex h-12 w-full items-center justify-center rounded-xl bg-sky-600 text-base font-semibold text-white active:bg-sky-700"
+            className="btn-press flex h-12 w-full items-center justify-center rounded-xl bg-sky-600 text-base font-semibold text-white active:bg-sky-700"
           >
             Continue
           </button>
@@ -1208,7 +1253,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
               type="button"
               onClick={persistInvoice}
               disabled={saving}
-              className="col-span-2 flex h-12 items-center justify-center rounded-xl border border-sky-600 bg-white text-sm font-semibold text-sky-700 active:bg-sky-50 disabled:opacity-60"
+              className="btn-press col-span-2 flex h-12 items-center justify-center rounded-xl border border-sky-600 bg-white text-sm font-semibold text-sky-700 active:bg-sky-50 disabled:opacity-60"
             >
               {saving ? 'Saving...' : 'Save Invoice'}
             </button>
@@ -1216,7 +1261,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
               type="button"
               onClick={handleShareWhatsApp}
               disabled={saving}
-              className="col-span-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white active:bg-emerald-700 disabled:opacity-60"
+              className="btn-press col-span-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white active:bg-emerald-700 disabled:opacity-60"
             >
               <Share2 className="h-4 w-4" />
               <span>Share PDF on WhatsApp</span>
@@ -1224,6 +1269,7 @@ export const InvoiceCreator: React.FC<InvoiceCreatorProps> = ({
           </div>
         )}
       </div>
+      )}
 
       {/* Add Item Bottom Sheet */}
       <BottomSheet

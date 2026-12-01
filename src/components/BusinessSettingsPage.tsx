@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ChevronDown, ChevronUp, Check, Lock, Hash } from 'lucide-react';
 import type { BusinessProfile, InvoiceNumbering } from '../types';
+import { useKeyboardOpen } from '../utils/uiHooks';
 
 interface BusinessSettingsPageProps {
   profile: BusinessProfile;
@@ -27,6 +28,7 @@ export const BusinessSettingsPage: React.FC<BusinessSettingsPageProps> = ({
   const [newPin, setNewPin] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const keyboardOpen = useKeyboardOpen();
 
   const handleImagePick = (field: 'logo_data_url' | 'signature_data_url') => (
     e: React.ChangeEvent<HTMLInputElement>
@@ -88,7 +90,7 @@ export const BusinessSettingsPage: React.FC<BusinessSettingsPageProps> = ({
   }${String(numForm.next_seq).padStart(numForm.pad_length || 3, '0')}`;
 
   return (
-    <div className="space-y-3.5 pb-24">
+    <div className="pb-sticky-safe space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
@@ -342,16 +344,18 @@ export const BusinessSettingsPage: React.FC<BusinessSettingsPageProps> = ({
         </>
       )}
 
-      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white px-4 py-3 shadow-lg safe-bottom md:left-60">
+      {!keyboardOpen && (
+      <div className="fixed right-0 bottom-0 left-0 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 shadow-lg backdrop-blur-xs safe-bottom md:left-60">
         <button
           type="button"
           onClick={handleSaveAll}
           disabled={saving}
-          className="flex h-12 w-full items-center justify-center rounded-xl bg-sky-600 font-semibold text-white active:bg-sky-700 disabled:opacity-60"
+          className="btn-press flex h-12 w-full items-center justify-center rounded-xl bg-sky-600 font-semibold text-white active:bg-sky-700 disabled:opacity-60"
         >
           {saving ? 'Saving Settings...' : 'Save Business Settings'}
         </button>
       </div>
+      )}
     </div>
   );
 };
